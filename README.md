@@ -176,4 +176,4 @@ Released under the [MIT License](LICENSE).
 
 ## Author
 
-**Md Shabaz S** — [@MdShabazS](https://github.com/MdShabazS)
+**Mohammed Shabaz S** — [@MdShabazS](https://github.com/MdShabazS)
