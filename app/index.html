@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexCast Pro — Intelligent Floor Plan Projection</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ══ GLOBAL TOKENS ══ */
+:root{
+  --glass-bg:rgba(255,255,255,.04);
+  --glass-bg2:rgba(255,255,255,.07);
+  --glass-border:rgba(255,255,255,.10);
+  --glass-border2:rgba(255,255,255,.18);
+  --glass-shadow:0 8px 40px rgba(0,0,0,.45);
+  --blue:#4f8fff;--blue2:#7ab3ff;--blue3:#bcd6ff;
+  --violet:#9f67ff;--violet2:#c4a0ff;
+  --green:#00e5a0;--green2:#4dffc4;
+  --amber:#ffb84f;--amber2:#ffd48c;
+  --rose:#ff5f7e;--rose2:#ff9aae;
+  --cyan:#00d4ff;--cyan2:#80eaff;
+  --text:#f0f4ff;--text2:#94a8c8;--text3:#4a6080;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Outfit',sans-serif;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html{height:100%;}
+body{
+  min-height:100vh;
+  font-family:var(--sans);
+  color:var(--text);
+  overflow-x:hidden;
+  background:#040812;
+  position:relative;
+}
+
+/* ══ ANIMATED BACKGROUND ══ */
+.bg-canvas{
+  position:fixed;inset:0;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 10% 20%, rgba(79,143,255,.12) 0%, transparent 55%),
+    radial-gradient(ellipse 60% 50% at 90% 80%, rgba(159,103,255,.10) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(0,212,255,.06) 0%, transparent 60%),
+    linear-gradient(135deg, #04080f 0%, #070d1a 50%, #04080f 100%);
+}
+.bg-grid{
+  position:fixed;inset:0;z-index:0;
+  background-image:
+    linear-gradient(rgba(79,143,255,.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(79,143,255,.04) 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:radial-gradient(ellipse 90% 90% at 50% 50%,black,transparent);
+}
+.bg-orbs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;}
+.orb{
+  position:absolute;border-radius:50%;filter:blur(80px);
+  animation:orbFloat 20s infinite ease-in-out;
+}
+.orb1{width:500px;height:500px;background:rgba(79,143,255,.07);top:-10%;left:-10%;animation-delay:0s;}
+.orb2{width:400px;height:400px;background:rgba(159,103,255,.07);top:50%;right:-5%;animation-delay:-8s;}
+.orb3{width:350px;height:350px;background:rgba(0,229,160,.05);bottom:-5%;left:30%;animation-delay:-15s;}
+@keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1);}33%{transform:translate(30px,-20px) scale(1.05);}66%{transform:translate(-20px,30px) scale(.95);};}
+
+.content{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh;}
+
+/* ══ GLASS MIXIN ══ */
+.glass{
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+}
+.glass2{
+  background:var(--glass-bg2);
+  border:1px solid var(--glass-border2);
+  backdrop-filter:blur(24px);
+  -webkit-backdrop-filter:blur(24px);
+}
+
+/* ══ HEADER ══ */
+header{
+  height:64px;
+  background:rgba(4,8,18,.7);
+  border-bottom:1px solid rgba(255,255,255,.06);
+  backdrop-filter:blur(24px);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 28px;position:sticky;top:0;z-index:100;
+}
+.brand{display:flex;align-items:center;gap:14px;cursor:pointer;}
+.brand-logo{
+  width:40px;height:40px;border-radius:12px;
+  background:linear-gradient(135deg,#1a4dcc,#7c3aed);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:800;color:#fff;
+  box-shadow:0 0 20px rgba(79,143,255,.3),inset 0 1px 0 rgba(255,255,255,.2);
+}
+.brand-info{line-height:1.25;}
+.brand-name{font-size:15px;font-weight:700;letter-spacing:-.3px;}
+.brand-name span{color:var(--blue2);}
+.brand-sub{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.12em;}
+
+/* Nav tabs */
+.nav-tabs{display:flex;gap:2px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:4px;}
+.ntab{
+  display:flex;align-items:center;gap:7px;
+  padding:7px 16px;border-radius:8px;
+  font-size:12px;font-weight:600;color:var(--text3);
+  background:none;border:none;cursor:pointer;transition:all .2s;
+  letter-spacing:.02em;
+}
+.ntab:hover{color:var(--text2);}
+.ntab.active{background:rgba(255,255,255,.08);color:var(--text);box-shadow:0 1px 8px rgba(0,0,0,.3);}
+.ntab svg{width:14px;height:14px;}
+
+.hdr-right{display:flex;align-items:center;gap:10px;}
+.hpill{
+  display:flex;align-items:center;gap:5px;
+  padding:5px 12px;border-radius:20px;
+  font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.08em;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+}
+.hpill.live{border-color:rgba(0,229,160,.2);color:var(--green2);}
+.hpill.scale{border-color:rgba(79,143,255,.2);color:var(--blue2);}
+.pulse{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,229,160,.4)}50%{opacity:.7;box-shadow:0 0 0 5px transparent}}
+
+/* ══ DASHBOARD BAR ══ */
+.dash-bar{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:12px;
+  padding:16px 28px;
+  background:rgba(255,255,255,.02);
+  border-bottom:1px solid rgba(255,255,255,.05);
+}
+.dstat{
+  glass;
+  padding:12px 16px;border-radius:12px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
+  display:flex;align-items:center;gap:12px;
+  backdrop-filter:blur(12px);
+}
+.dstat-ico{
+  width:36px;height:36px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+  flex-shrink:0;
+}
+.dstat-ico.blue{background:rgba(79,143,255,.12);border:1px solid rgba(79,143,255,.15);}
+.dstat-ico.green{background:rgba(0,229,160,.1);border:1px solid rgba(0,229,160,.15);}
+.dstat-ico.violet{background:rgba(159,103,255,.1);border:1px solid rgba(159,103,255,.15);}
+.dstat-ico.amber{background:rgba(255,184,79,.1);border:1px solid rgba(255,184,79,.15);}
+.dstat-ico.cyan{background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.15);}
+.dstat-lbl{font-family:var(--mono);font-size:8px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px;}
+.dstat-val{font-size:18px;font-weight:700;letter-spacing:-.5px;line-height:1;}
+.dstat-val.blue{color:var(--blue2);}
+.dstat-val.green{color:var(--green);}
+.dstat-val.violet{color:var(--violet2);}
+.dstat-val.amber{color:var(--amber);}
+.dstat-val.cyan{color:var(--cyan);}
+
+/* ══ MAIN ══ */
+.main{flex:1;overflow:hidden;}
+.page{display:none;height:calc(100vh - 64px - 72px);overflow-y:auto;padding:22px 28px 60px;}
+.page.active{display:block;animation:fadeUp .22s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Custom scrollbar */
+.page::-webkit-scrollbar{width:4px;}
+.page::-webkit-scrollbar-track{background:transparent;}
+.page::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px;}
+
+/* ══ BUTTONS ══ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:10px 20px;border-radius:10px;font-family:var(--sans);
+  font-size:13px;font-weight:600;cursor:pointer;border:none;
+  transition:all .2s;white-space:nowrap;letter-spacing:-.1px;
+}
+.btn-p{
+  background:linear-gradient(135deg,#1a4dcc,#2563eb);color:#fff;
+  box-shadow:0 2px 16px rgba(37,99,235,.3),inset 0 1px 0 rgba(255,255,255,.15);
+}
+.btn-p:hover{background:linear-gradient(135deg,#2563eb,#4f8fff);box-shadow:0 4px 24px rgba(79,143,255,.4);}
+.btn-g{
+  background:linear-gradient(135deg,#059669,#00b386);color:#fff;
+  box-shadow:0 2px 16px rgba(0,229,160,.2),inset 0 1px 0 rgba(255,255,255,.15);
+}
+.btn-g:hover{box-shadow:0 4px 24px rgba(0,229,160,.35);}
+.btn-r{background:linear-gradient(135deg,#be123c,#f43f5e);color:#fff;}
+.btn-r:hover{box-shadow:0 4px 20px rgba(244,63,94,.3);}
+.btn-glass{
+  background:rgba(255,255,255,.06);color:var(--text2);
+  border:1px solid rgba(255,255,255,.1);
+  backdrop-filter:blur(8px);
+}
+.btn-glass:hover{background:rgba(255,255,255,.1);color:var(--text);border-color:rgba(255,255,255,.18);}
+.btn-lg{padding:13px 28px;font-size:14px;border-radius:12px;}
+.btn-xl{padding:16px 36px;font-size:16px;font-weight:700;border-radius:14px;}
+.btn:disabled{opacity:.3;cursor:not-allowed;pointer-events:none;}
+
+/* ══ GLASS CARDS ══ */
+.gcard{
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:18px;padding:20px;
+  backdrop-filter:blur(20px);
+  position:relative;overflow:hidden;
+}
+.gcard::before{
+  content:'';position:absolute;inset:0;border-radius:18px;
+  background:linear-gradient(135deg,rgba(255,255,255,.05) 0%,transparent 60%);
+  pointer-events:none;
+}
+.gcard-sm{
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.07);
+  border-radius:12px;padding:14px;
+  backdrop-filter:blur(16px);
+}
+.gcard-title{
+  font-size:13px;font-weight:600;color:var(--text);
+  margin-bottom:14px;display:flex;align-items:center;gap:8px;
+  letter-spacing:-.1px;
+}
+
+/* ══ PAGE 1 — UPLOAD ══ */
+.upload-hero{text-align:center;padding:20px 0 24px;max-width:640px;margin:0 auto;}
+.upload-hero h1{
+  font-size:38px;font-weight:800;letter-spacing:-1.5px;line-height:1.1;
+  background:linear-gradient(135deg,#f0f4ff 20%,#80b3ff 60%,#c4a0ff);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.upload-hero p{margin-top:10px;color:var(--text2);font-size:14px;line-height:1.7;max-width:500px;margin-left:auto;margin-right:auto;}
+
+.format-badges{display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap;}
+.fbadge{
+  padding:5px 14px;border-radius:20px;font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.08em;
+}
+.fbadge.primary{background:rgba(79,143,255,.12);border:1px solid rgba(79,143,255,.2);color:var(--blue2);}
+.fbadge.secondary{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--text2);}
+.fbadge.v2{background:rgba(159,103,255,.1);border:1px solid rgba(159,103,255,.15);color:var(--violet2);}
+
+/* Progress */
+.prog-glass{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:14px;padding:16px 20px;margin:0 auto 18px;max-width:860px;
+  backdrop-filter:blur(16px);display:none;
+}
+.prog-glass.show{display:block;}
+.prog-top{display:flex;justify-content:space-between;margin-bottom:10px;}
+.prog-lbl{font-size:12px;color:var(--text2);font-weight:500;}
+.prog-pct{font-family:var(--mono);font-size:12px;color:var(--blue2);font-weight:600;}
+.prog-bar{height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;}
+.prog-fill{
+  height:100%;
+  background:linear-gradient(90deg,#1a4dcc,#4f8fff,#00d4ff);
+  border-radius:2px;transition:width .35s ease;width:0%;
+}
+.prog-msg{font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:7px;letter-spacing:.04em;}
+
+/* Upload cards */
+.upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:860px;margin:0 auto 16px;}
+.ucard{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:18px;padding:24px 20px;text-align:center;
+  backdrop-filter:blur(20px);position:relative;overflow:hidden;
+  transition:border-color .2s,transform .15s;
+}
+.ucard::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);
+}
+.ucard:hover{border-color:rgba(255,255,255,.16);transform:translateY(-2px);}
+.ucard-ico{
+  width:52px;height:52px;border-radius:14px;
+  display:flex;align-items:center;justify-content:center;
+  margin:0 auto 12px;font-size:22px;
+}
+.ucard-ico.b{background:rgba(79,143,255,.1);border:1px solid rgba(79,143,255,.15);}
+.ucard-ico.g{background:rgba(0,229,160,.08);border:1px solid rgba(0,229,160,.12);}
+.ucard h3{font-size:15px;font-weight:700;margin-bottom:5px;letter-spacing:-.3px;}
+.ucard p{font-size:11px;color:var(--text2);margin-bottom:16px;line-height:1.6;}
+
+/* Drop zone */
+.drop{
+  border:2px dashed rgba(255,255,255,.1);border-radius:12px;
+  padding:20px 14px;margin-bottom:12px;cursor:pointer;
+  transition:all .2s;text-align:center;
+}
+.drop:hover,.drop.over{
+  border-color:rgba(79,143,255,.4);
+  background:rgba(79,143,255,.05);
+}
+.drop-ico{font-size:26px;margin-bottom:6px;}
+.drop p{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.06em;}
+
+/* Floor info bar */
+.floor-bar{
+  max-width:860px;margin:0 auto;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  border-radius:14px;padding:14px 20px;
+  display:flex;align-items:center;justify-content:space-between;
+  backdrop-filter:blur(16px);
+}
+.fdim{font-size:18px;font-weight:700;letter-spacing:-.4px;}
+.fdim span{font-size:10px;color:var(--text3);font-weight:400;margin-left:6px;}
+.proj-pins{display:flex;gap:10px;}
+.pp{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.pp-dot{width:8px;height:8px;border-radius:50%;}
+.pp-dot.on{background:var(--green);box-shadow:0 0 8px rgba(0,229,160,.5);}
+.pp-dot.off{background:var(--rose);}
+.pp-dot.no{background:rgba(255,255,255,.15);}
+.pp-lbl{font-family:var(--mono);font-size:7px;color:var(--text3);}
+
+/* ══ PAGE 2 — ANALYZE ══ */
+.analyze-layout{display:grid;grid-template-columns:1fr 300px;gap:16px;}
+.floor-preview-wrap{
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
+  border-radius:16px;overflow:hidden;aspect-ratio:3/2;position:relative;
+  backdrop-filter:blur(12px);
+}
+.floor-preview-wrap img{width:100%;height:100%;object-fit:contain;}
+.floor-overlay{position:absolute;inset:0;pointer-events:none;}
+
+/* Measurements panel */
+.meas-section{margin-bottom:14px;}
+.meas-section h4{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;}
+.meas-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 10px;border-radius:8px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);
+  margin-bottom:5px;
+}
+.meas-label{font-size:11px;color:var(--text2);}
+.meas-value{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--blue2);}
+.meas-wall{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 10px;border-radius:7px;
+  background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.04);
+  margin-bottom:4px;font-size:10px;
+}
+.mw-type{
+  width:6px;height:6px;border-radius:50%;flex-shrink:0;
+}
+.mw-type.h{background:var(--blue2);}
+.mw-type.v{background:var(--violet2);}
+.mw-ft{font-family:var(--mono);font-size:10px;color:var(--text2);}
+.mw-cm{font-family:var(--mono);font-size:9px;color:var(--text3);}
+
+/* ══ PAGE 3 — PROJECTORS ══ */
+.proj-layout-grid{display:grid;grid-template-columns:1fr 300px;gap:16px;}
+
+/* 3D placement guide */
+.guide3d-wrap{
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
+  border-radius:16px;padding:14px;backdrop-filter:blur(12px);margin-bottom:12px;
+}
+.guide3d-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.guide3d-hdr h3{font-size:12px;font-weight:600;}
+#guide3d{width:100%;display:block;border-radius:10px;cursor:grab;background:transparent;}
+#guide3d:active{cursor:grabbing;}
+
+/* Projector count control */
+.proj-count-card{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:14px;padding:18px;backdrop-filter:blur(16px);margin-bottom:12px;
+}
+.proj-count-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.proj-count-hdr h3{font-size:13px;font-weight:600;}
+.count-display{
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  margin-bottom:14px;
+}
+.count-btn{
+  width:38px;height:38px;border-radius:10px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+  color:var(--text);font-size:18px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .15s;
+}
+.count-btn:hover{background:rgba(255,255,255,.12);}
+.count-num{
+  font-size:42px;font-weight:800;letter-spacing:-2px;
+  background:linear-gradient(135deg,var(--blue2),var(--violet2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  min-width:60px;text-align:center;
+}
+.count-label{font-family:var(--mono);font-size:9px;color:var(--text3);text-align:center;letter-spacing:.08em;}
+.detect-row{display:flex;gap:8px;}
+
+/* Projector assignment cards */
+.assign-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.acard{
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
+  border-radius:12px;padding:12px;transition:border-color .2s;
+}
+.acard.assigned{border-color:rgba(0,229,160,.2);background:rgba(0,229,160,.04);}
+.acard-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.acard-badge{
+  width:26px;height:26px;border-radius:7px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:11px;font-weight:700;color:var(--blue2);
+}
+.acard.assigned .acard-badge{background:rgba(0,229,160,.1);border-color:rgba(0,229,160,.2);color:var(--green2);}
+.acard-name{font-size:11px;font-weight:600;}
+.acard-sub{font-size:9px;color:var(--text3);font-family:var(--mono);}
+/* toggle */
+.tog{position:relative;width:32px;height:18px;}
+.tog input{opacity:0;width:0;height:0;position:absolute;}
+.ttrack{position:absolute;inset:0;background:rgba(255,255,255,.1);border-radius:9px;cursor:pointer;transition:background .2s;}
+.tog input:checked+.ttrack{background:rgba(0,229,160,.5);}
+.tthumb{position:absolute;top:2px;left:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:transform .2s;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.3);}
+.tog input:checked~.tthumb{transform:translateX(14px);}
+/* x input */
+.x-row{display:flex;gap:4px;margin-top:7px;}
+.x-inp{
+  flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+  border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:10px;
+  color:var(--text);outline:none;
+}
+.x-inp:focus{border-color:rgba(79,143,255,.4);}
+.x-set{padding:5px 10px;font-size:10px;}
+
+/* placement guide list */
+.guide-steps{margin-bottom:12px;}
+.gstep{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px;border-radius:10px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);
+  margin-bottom:6px;
+}
+.gstep-num{
+  width:22px;height:22px;border-radius:50%;
+  background:linear-gradient(135deg,var(--blue),var(--violet));
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;color:#fff;flex-shrink:0;
+}
+.gstep-txt{font-size:11px;color:var(--text2);line-height:1.5;}
+.gstep-txt strong{color:var(--text);}
+
+/* ══ PAGE 4 — PROJECT ══ */
+.project-main{display:grid;grid-template-columns:1fr 260px;gap:14px;}
+.proj-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;}
+.proj-hdr h2{font-size:20px;font-weight:800;letter-spacing:-.5px;}
+.proj-hdr-meta{font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:3px;}
+.scale-pill{
+  font-family:var(--mono);font-size:9px;
+  background:rgba(79,143,255,.1);color:var(--blue2);
+  border:1px solid rgba(79,143,255,.2);border-radius:10px;
+  padding:2px 9px;margin-left:8px;letter-spacing:.05em;
+}
+
+/* 3D view */
+.adv3d{
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
+  border-radius:16px;padding:14px;margin-bottom:12px;backdrop-filter:blur(12px);
+}
+.adv3d-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.adv3d-hdr h3{font-size:12px;font-weight:600;}
+.v-btns{display:flex;gap:4px;}
+.vbtn{
+  padding:4px 11px;border-radius:6px;font-family:var(--mono);font-size:9px;font-weight:600;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+  color:var(--text3);cursor:pointer;transition:all .15s;
+}
+.vbtn.active{background:rgba(79,143,255,.15);border-color:rgba(79,143,255,.25);color:var(--blue2);}
+#projCanvas{width:100%;display:block;border-radius:10px;cursor:grab;}
+#projCanvas:active{cursor:grabbing;}
+
+/* floor 2D */
+.floor2d-grid{
+  display:grid;gap:5px;
+  aspect-ratio:3/2;
+}
+.fcell{
+  background:rgba(255,255,255,.03);border:1.5px solid rgba(255,255,255,.07);
+  border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-family:'Outfit',sans-serif;font-size:20px;font-weight:800;
+  color:rgba(255,255,255,.04);position:relative;overflow:hidden;
+  cursor:pointer;transition:all .25s;
+}
+.fcell.on{
+  background:rgba(79,143,255,.08);
+  border-color:rgba(79,143,255,.3);
+  color:rgba(79,143,255,.4);
+  box-shadow:inset 0 0 20px rgba(79,143,255,.08);
+}
+.fcell img{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;opacity:0;transition:opacity .4s;border-radius:7px;
+}
+.fcell.on img{opacity:.75;}
+
+/* Zone selector */
+.zone-sel-grid{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px;}
+.zsbtn{
+  padding:8px 14px;border-radius:8px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  font-family:var(--mono);font-size:12px;font-weight:700;color:var(--text3);
+  cursor:pointer;transition:all .2s;position:relative;min-width:52px;text-align:center;
+}
+.zsbtn.sel{background:rgba(79,143,255,.12);border-color:rgba(79,143,255,.25);color:var(--blue2);}
+.zsbtn.projecting{background:rgba(0,229,160,.1);border-color:rgba(0,229,160,.25);color:var(--green2);}
+.zsbtn.noassign{opacity:.3;cursor:not-allowed;}
+.zsbtn-dot{position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;}
+
+/* One click */
+.ocl{
+  background:linear-gradient(135deg,rgba(29,77,216,.15),rgba(124,58,237,.1));
+  border:1px solid rgba(79,143,255,.2);border-radius:16px;
+  padding:20px;text-align:center;margin-bottom:12px;
+  position:relative;overflow:hidden;backdrop-filter:blur(16px);
+}
+.ocl::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(79,143,255,.3),transparent);
+}
+.ocl h3{font-size:14px;font-weight:700;margin-bottom:4px;letter-spacing:-.3px;}
+.ocl p{font-size:10px;color:var(--text2);margin-bottom:14px;font-family:var(--mono);}
+#oclBtn{width:100%;padding:14px;font-size:15px;font-weight:700;}
+#oclStatus{margin-top:9px;font-family:var(--mono);font-size:9px;color:var(--text3);}
+
+/* Zone controls */
+.zctrl-card{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  border-radius:14px;padding:14px;margin-bottom:10px;backdrop-filter:blur(14px);
+}
+.zrow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);}
+.zrow:last-child{border:none;}
+.zrow-l{display:flex;align-items:center;gap:8px;}
+.zbadge{
+  width:22px;height:22px;border-radius:5px;
+  background:rgba(79,143,255,.1);border:1px solid rgba(79,143,255,.15);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:9px;font-weight:700;color:var(--blue2);
+}
+.zname{font-size:11px;font-weight:600;}
+.zsub{font-size:9px;color:var(--text3);font-family:var(--mono);}
+
+/* Health */
+.health-g{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;}
+.hi{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px;}
+.hi-l{font-family:var(--mono);font-size:8px;color:var(--text3);margin-bottom:2px;text-transform:uppercase;letter-spacing:.06em;}
+.hi-v{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green2);}
+
+/* settings sliders */
+input[type=range]{width:100%;height:2px;-webkit-appearance:none;background:rgba(255,255,255,.1);border-radius:2px;margin-bottom:8px;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--blue2);cursor:pointer;box-shadow:0 0 6px rgba(79,143,255,.5);}
+
+/* ══ FOOTER ══ */
+footer{
+  height:32px;background:rgba(4,8,18,.8);border-top:1px solid rgba(255,255,255,.05);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;font-family:var(--mono);font-size:8px;color:var(--text3);
+  letter-spacing:.07em;backdrop-filter:blur(12px);
+}
+
+/* ══ NOTIFICATION ══ */
+.notif{
+  position:fixed;top:74px;right:16px;z-index:999;
+  background:rgba(10,16,30,.9);
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:14px;padding:12px 16px;font-size:12px;color:var(--text);
+  max-width:320px;transform:translateX(340px);
+  transition:transform .28s cubic-bezier(.34,1.56,.64,1);
+  display:flex;align-items:center;gap:9px;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+  backdrop-filter:blur(20px);
+}
+.notif.show{transform:translateX(0);}
+.notif.ok{border-color:rgba(0,229,160,.25);}
+.notif.err{border-color:rgba(255,95,126,.25);}
+.notif.info{border-color:rgba(79,143,255,.25);}
+.nico{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;}
+.notif.ok .nico{background:rgba(0,229,160,.12);color:var(--green2);}
+.notif.err .nico{background:rgba(255,95,126,.12);color:var(--rose2);}
+.notif.info .nico{background:rgba(79,143,255,.12);color:var(--blue2);}
+
+/* ══ TAGS ══ */
+.tag{padding:2px 8px;border-radius:8px;font-family:var(--mono);font-size:8px;font-weight:600;letter-spacing:.06em;}
+.tag-blue{background:rgba(79,143,255,.1);color:var(--blue2);border:1px solid rgba(79,143,255,.15);}
+.tag-green{background:rgba(0,229,160,.08);color:var(--green2);border:1px solid rgba(0,229,160,.12);}
+.tag-amber{background:rgba(255,184,79,.08);color:var(--amber2);border:1px solid rgba(255,184,79,.12);}
+.tag-rose{background:rgba(255,95,126,.08);color:var(--rose2);border:1px solid rgba(255,95,126,.12);}
+
+#finp{display:none;}
+</style>
+</head>
+<body>
+<div class="bg-canvas"></div>
+<div class="bg-grid"></div>
+<div class="bg-orbs"><div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div></div>
+
+<div class="content">
+
+<!-- ══ HEADER ══ -->
+<header>
+  <div class="brand" onclick="goTab('upload')">
+    <div class="brand-logo">NC</div>
+    <div class="brand-info">
+      <div class="brand-name">Nex<span>Cast</span> Pro</div>
+      <div class="brand-sub">INTELLIGENT FLOOR PLAN PROJECTION</div>
+    </div>
+  </div>
+  <div class="nav-tabs">
+    <button class="ntab active" id="nt-upload" onclick="goTab('upload')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+      Upload
+    </button>
+    <button class="ntab" id="nt-analyze" onclick="goTab('analyze')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      Analyze
+    </button>
+    <button class="ntab" id="nt-projectors" onclick="goTab('projectors')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/></svg>
+      Projectors
+    </button>
+    <button class="ntab" id="nt-project" onclick="goTab('project')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      Project
+    </button>
+  </div>
+  <div class="hdr-right">
+    <div class="hpill live"><div class="pulse"></div>SYSTEM LIVE</div>
+    <div class="hpill scale">1:1 SCALE</div>
+  </div>
+</header>
+
+<!-- ══ DASHBOARD BAR ══ -->
+<div class="dash-bar">
+  <div class="dstat">
+    <div class="dstat-ico blue">📐</div>
+    <div><div class="dstat-lbl">Floor Width</div><div class="dstat-val blue" id="dW">—</div></div>
+  </div>
+  <div class="dstat">
+    <div class="dstat-ico violet">📏</div>
+    <div><div class="dstat-lbl">Floor Height</div><div class="dstat-val violet" id="dH">—</div></div>
+  </div>
+  <div class="dstat">
+    <div class="dstat-ico green">📡</div>
+    <div><div class="dstat-lbl">Projectors</div><div class="dstat-val green" id="dP">0</div></div>
+  </div>
+  <div class="dstat">
+    <div class="dstat-ico amber">⊞</div>
+    <div><div class="dstat-lbl">Zones</div><div class="dstat-val amber" id="dZ">0</div></div>
+  </div>
+  <div class="dstat">
+    <div class="dstat-ico cyan">⚡</div>
+    <div><div class="dstat-lbl">Status</div><div class="dstat-val cyan" id="dS">IDLE</div></div>
+  </div>
+</div>
+
+<div class="main">
+
+<!-- ══════════ TAB 1 — UPLOAD ══════════ -->
+<div class="page active" id="page-upload">
+  <div class="upload-hero">
+    <h1>Intelligent Floor Plan<br>Projection System</h1>
+    <p>Upload your floor plan in any format. NexCast automatically analyzes dimensions, detects walls and doors, then projects at true 1:1 scale using any number of projectors.</p>
+    <div class="format-badges">
+      <span class="fbadge primary">PDF — PRIMARY</span>
+      <span class="fbadge secondary">PNG / JPEG</span>
+      <span class="fbadge v2">DXF / DWG — V2</span>
+    </div>
+  </div>
+
+  <div class="prog-glass" id="prog">
+    <div class="prog-top"><span class="prog-lbl" id="pLbl">Processing...</span><span class="prog-pct" id="pPct">0%</span></div>
+    <div class="prog-bar"><div class="prog-fill" id="pFill"></div></div>
+    <div class="prog-msg" id="pMsg"></div>
+  </div>
+
+  <div class="upload-grid">
+    <div class="ucard">
+      <div class="ucard-ico b">📂</div>
+      <h3>Load Floor Plan</h3>
+      <p>Upload PDF, PNG, JPEG, or DXF. System auto-detects format and processes everything.</p>
+      <div class="drop" id="drop" onclick="document.getElementById('finp').click()">
+        <div class="drop-ico">⬆</div>
+        <p>DROP FILE HERE · CLICK TO BROWSE</p>
+      </div>
+      <div id="finfo" style="font-family:var(--mono);font-size:9px;color:var(--text2);text-align:center;min-height:14px;margin-bottom:10px;"></div>
+      <input type="file" id="finp" accept=".pdf,.png,.jpg,.jpeg,.bmp,.dxf,.dwg" onchange="handleFile(this)">
+      <button class="btn btn-p" style="width:100%;" onclick="document.getElementById('finp').click()">Select File</button>
+    </div>
+    <div class="ucard">
+      <div class="ucard-ico g">🚀</div>
+      <h3>Quick Launch</h3>
+      <p>Go directly to projection with previous session or set projector count and launch.</p>
+      <div style="min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;margin-bottom:14px;">
+        <div id="lState" style="font-family:var(--mono);font-size:10px;color:var(--text3);">No floor plan loaded yet</div>
+        <div id="lFile" style="font-family:var(--mono);font-size:9px;color:var(--blue2);"></div>
+      </div>
+      <button class="btn btn-g" style="width:100%;" onclick="quickLaunch()">Launch System</button>
+    </div>
+  </div>
+
+  <div class="floor-bar">
+    <div>
+      <div style="font-family:var(--mono);font-size:8px;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:3px;">Detected Floor Plan Dimensions</div>
+      <div class="fdim" id="floorDim">— × — <span>Upload a floor plan to detect dimensions</span></div>
+    </div>
+    <div class="proj-pins" id="projPins"></div>
+  </div>
+</div>
+
+<!-- ══════════ TAB 2 — ANALYZE ══════════ -->
+<div class="page" id="page-analyze">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+    <div>
+      <h2 style="font-size:20px;font-weight:800;letter-spacing:-.5px;">Measurement Analysis</h2>
+      <p style="font-size:11px;color:var(--text2);margin-top:3px;font-family:var(--mono);">Every room · door · wall · opening — sizes in ft and cm</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn btn-glass" style="font-size:11px;padding:6px 14px;" onclick="toggleUnit()" id="unitBtn">Switch to CM</button>
+      <button class="btn btn-glass" style="font-size:11px;padding:6px 14px;" onclick="showManualEntry()">+ Add Manual</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+    <!-- LEFT: Floor preview + wall overlay -->
+    <div>
+      <div class="floor-preview-wrap" id="fpWrap" style="aspect-ratio:unset;height:340px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);position:relative;">
+        <img id="fpImg" src="" alt="" style="display:none;width:100%;height:100%;object-fit:contain;">
+        <div id="fpPlaceholder" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;">
+          <div style="font-size:36px;">📐</div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--text3);">Upload a floor plan to analyze</div>
+        </div>
+        <canvas id="measCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;">
+        <span style="display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:8px;color:var(--text3);"><span style="width:12px;height:3px;background:rgba(79,143,255,.7);display:inline-block;border-radius:2px;"></span>H-Wall</span>
+        <span style="display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:8px;color:var(--text3);"><span style="width:12px;height:3px;background:rgba(159,103,255,.7);display:inline-block;border-radius:2px;"></span>V-Wall</span>
+        <span style="display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:8px;color:var(--text3);"><span style="width:8px;height:8px;border-radius:50%;border:2px solid rgba(0,229,160,.7);display:inline-block;"></span>Door/Opening</span>
+      </div>
+
+      <!-- Floor overview card -->
+      <div class="gcard-sm" style="margin-top:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div style="background:rgba(79,143,255,.06);border:1px solid rgba(79,143,255,.12);border-radius:10px;padding:12px;">
+            <div style="font-family:var(--mono);font-size:8px;color:var(--text3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">Floor Width</div>
+            <div style="font-size:20px;font-weight:800;color:var(--blue2);" id="mW">—</div>
+          </div>
+          <div style="background:rgba(159,103,255,.06);border:1px solid rgba(159,103,255,.12);border-radius:10px;padding:12px;">
+            <div style="font-family:var(--mono);font-size:8px;color:var(--text3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">Floor Height</div>
+            <div style="font-size:20px;font-weight:800;color:var(--violet2);" id="mH">—</div>
+          </div>
+          <div style="background:rgba(0,229,160,.05);border:1px solid rgba(0,229,160,.1);border-radius:10px;padding:12px;">
+            <div style="font-family:var(--mono);font-size:8px;color:var(--text3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">Total Area</div>
+            <div style="font-size:18px;font-weight:800;color:var(--green);" id="mArea">—</div>
+          </div>
+          <div style="background:rgba(255,184,79,.05);border:1px solid rgba(255,184,79,.1);border-radius:10px;padding:12px;">
+            <div style="font-family:var(--mono);font-size:8px;color:var(--text3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">Scale</div>
+            <div style="font-size:16px;font-weight:800;color:var(--amber);" id="mScale">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: All measurements -->
+    <div style="display:flex;flex-direction:column;gap:10px;max-height:600px;overflow-y:auto;padding-right:4px;">
+
+      <!-- ROOMS -->
+      <div class="gcard-sm">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <h4 style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;">Rooms & Areas (<span id="roomCount">0</span>)</h4>
+          <span class="tag tag-blue" id="unitTag">FEET</span>
+        </div>
+        <div id="roomList"></div>
+        <div id="roomEmpty" style="font-family:var(--mono);font-size:10px;color:var(--text3);padding:10px 0;text-align:center;">
+          Analyzing floor plan... or add manually below
+        </div>
+      </div>
+
+      <!-- WALLS -->
+      <div class="gcard-sm">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <h4 style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;">Walls (<span id="wallCount">0</span>)</h4>
+          <div style="display:flex;gap:5px;">
+            <span style="font-family:var(--mono);font-size:8px;color:rgba(79,143,255,.6);">■ Horizontal</span>
+            <span style="font-family:var(--mono);font-size:8px;color:rgba(159,103,255,.6);">■ Vertical</span>
+          </div>
+        </div>
+        <div id="wallList" style="max-height:140px;overflow-y:auto;"></div>
+      </div>
+
+      <!-- DOORS -->
+      <div class="gcard-sm">
+        <h4 style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;">Doors & Openings (<span id="doorCount">0</span>)</h4>
+        <div id="doorList"></div>
+      </div>
+
+      <!-- MANUAL ENTRY -->
+      <div class="gcard-sm" id="manualEntryCard" style="display:none;">
+        <h4 style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;">+ Add Measurement Manually</h4>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+          <input id="manName" placeholder="Room name (e.g. Kitchen)" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:7px;padding:7px 10px;font-size:11px;color:var(--text);outline:none;" oninput="">
+          <select id="manType" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:7px;padding:7px 10px;font-size:11px;color:var(--text);outline:none;">
+            <option value="room">Room</option>
+            <option value="door">Door</option>
+            <option value="window">Window</option>
+            <option value="corridor">Corridor</option>
+            <option value="balcony">Balcony</option>
+          </select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+          <input id="manW" type="number" placeholder="Width ft" step="0.1" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:7px;padding:7px 10px;font-size:11px;color:var(--text);outline:none;">
+          <span style="display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:14px;">×</span>
+          <input id="manH" type="number" placeholder="Height ft" step="0.1" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:7px;padding:7px 10px;font-size:11px;color:var(--text);outline:none;">
+        </div>
+        <button class="btn btn-g" style="width:100%;font-size:12px;" onclick="addManualMeasurement()">Add Measurement</button>
+      </div>
+
+      <!-- OCR Raw Text -->
+      <div class="gcard-sm">
+        <h4 style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;">Extracted Text from Plan</h4>
+        <div id="ocrList" style="max-height:80px;overflow-y:auto;font-family:var(--mono);font-size:9px;color:var(--text3);line-height:1.9;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TAB 3 — PROJECTORS ══════════ -->
+<div class="page" id="page-projectors">
+  <div class="proj-layout-grid">
+    <div>
+      <!-- 3D Placement Guide -->
+      <div class="guide3d-wrap">
+        <div class="guide3d-hdr">
+          <h3>3D Projector Placement Guide</h3>
+          <div style="font-family:var(--mono);font-size:9px;color:var(--text3);">DRAG TO ROTATE · SCROLL ZOOM</div>
+        </div>
+        <canvas id="guide3d" height="300"></canvas>
+        <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);">
+            <div style="width:10px;height:10px;border-radius:50%;background:var(--green);"></div>Assigned projector
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);">
+            <div style="width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.15);"></div>Unassigned zone
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);">
+            <div style="width:10px;height:3px;background:var(--amber);border-radius:2px;"></div>Light beam
+          </div>
+        </div>
+      </div>
+
+      <!-- Placement instructions -->
+      <div class="gcard-sm" style="margin-bottom:12px;">
+        <div class="gcard-title">Ceiling Mounting Instructions</div>
+        <div class="guide-steps" id="guideSteps"></div>
+      </div>
+
+      <!-- Zone assignments -->
+      <div class="gcard-sm">
+        <div class="gcard-title">Projector → Zone Assignment</div>
+        <div class="assign-grid" id="assignGrid"></div>
+        <button class="btn btn-g" style="width:100%;margin-top:12px;" onclick="saveAssignments()">💾 Save Assignments</button>
+      </div>
+    </div>
+
+    <div>
+      <!-- Projector count control -->
+      <div class="proj-count-card">
+        <div class="proj-count-hdr">
+          <h3>Projector Count</h3>
+          <span class="tag tag-blue" id="layoutTag">1×1</span>
+        </div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-bottom:12px;">
+          Auto-detected from system. Override manually below.
+        </div>
+        <div class="count-display">
+          <button class="count-btn" onclick="changeCount(-1)">−</button>
+          <div>
+            <div class="count-num" id="projCount">1</div>
+            <div class="count-label">PROJECTORS</div>
+          </div>
+          <button class="count-btn" onclick="changeCount(1)">+</button>
+        </div>
+        <div class="detect-row">
+          <button class="btn btn-glass" style="flex:1;font-size:11px;" onclick="detectProjectors()">🔍 Auto-Detect</button>
+          <button class="btn btn-p" style="flex:1;font-size:11px;" onclick="applyCount()">Apply</button>
+        </div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:10px;" id="detectedInfo">
+          Run detect_displays.py in CMD for exact values
+        </div>
+      </div>
+
+      <!-- Display map -->
+      <div class="gcard-sm" style="margin-bottom:12px;">
+        <div class="gcard-title">Display Map</div>
+        <div id="dispMap"></div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:8px;line-height:1.7;">
+          Laptop = x=0<br>Projector 1 = x=1920<br>Projector 2 = x=3840<br>etc...
+        </div>
+      </div>
+
+      <!-- Quick detect button -->
+      <div class="gcard-sm">
+        <div class="gcard-title">Quick Commands</div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--text3);line-height:1.9;">
+          <div style="background:rgba(255,255,255,.04);border-radius:6px;padding:8px 10px;margin-bottom:6px;">
+            python detect_displays.py
+          </div>
+          Get exact x offsets and resolutions for each projector
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TAB 4 — PROJECT ══════════ -->
+<div class="page" id="page-project">
+  <div class="project-main">
+    <div>
+      <div class="proj-hdr">
+        <div>
+          <div style="display:flex;align-items:center;">
+            <h2>Projection Control</h2>
+            <span class="scale-pill">1:1 SCALE</span>
+          </div>
+          <div class="proj-hdr-meta" id="projMeta">— zones · — projectors active</div>
+        </div>
+        <div style="display:flex;gap:7px;">
+          <div class="v-btns">
+            <button class="vbtn active" id="v2d" onclick="setView('2d')">2D</button>
+            <button class="vbtn" id="v3d" onclick="setView('3d')">3D</button>
+          </div>
+          <button class="btn btn-g" id="projBtn" onclick="toggleProject()" style="min-width:120px;">▶ Project Now</button>
+        </div>
+      </div>
+
+      <!-- Zone selector -->
+      <div class="gcard-sm" style="margin-bottom:12px;">
+        <div class="gcard-title">Select Zones to Project</div>
+        <div class="zone-sel-grid" id="zoneSel"></div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--text3);">
+          Click to select zones · Green = projecting · Only zones with assigned projectors active
+        </div>
+      </div>
+
+      <!-- 2D view -->
+      <div class="adv3d" id="view2d">
+        <div class="adv3d-hdr">
+          <h3>Floor Plan — 2D Projection View</h3>
+          <div style="font-family:var(--mono);font-size:9px;color:var(--text3);" id="syncStatus">READY</div>
+        </div>
+        <div class="floor2d-grid" id="floor2d"></div>
+        <div style="text-align:center;margin-top:6px;font-family:var(--mono);font-size:8px;color:var(--text3);letter-spacing:.06em;" id="floorDimLabel">—</div>
+      </div>
+
+      <!-- 3D view -->
+      <div class="adv3d" id="view3d" style="display:none;">
+        <div class="adv3d-hdr">
+          <h3>Advanced 3D Projection Simulation</h3>
+          <div class="v-btns">
+            <button class="vbtn active" id="bPersp" onclick="set3DMode('persp')">Perspective</button>
+            <button class="vbtn" id="bTop"   onclick="set3DMode('top')">Top</button>
+            <button class="vbtn" id="bIso"   onclick="set3DMode('iso')">Iso</button>
+          </div>
+        </div>
+        <canvas id="projCanvas" height="340"></canvas>
+        <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);"><div style="width:8px;height:8px;border-radius:50%;background:var(--blue2);"></div>Projector</div>
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);"><div style="width:8px;height:8px;border-radius:50%;background:var(--green);"></div>Active zone</div>
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9px;color:var(--text3);"><div style="width:8px;height:4px;background:var(--amber);border-radius:2px;"></div>Light beam</div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="gcard-sm" style="margin-top:12px;">
+        <div class="gcard-title" style="margin-bottom:12px;">⚙ Projection Settings
+          <button class="btn btn-glass" style="font-size:10px;padding:4px 10px;margin-left:auto;" onclick="resetGS()">Reset</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:8px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">
+              Brightness <span style="color:var(--text2);" id="gB">100%</span>
+            </div>
+            <input type="range" min="0" max="200" value="100" oninput="gs('brightness',this.value,'gB')">
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:8px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">
+              Contrast <span style="color:var(--text2);" id="gC">100%</span>
+            </div>
+            <input type="range" min="0" max="200" value="100" oninput="gs('contrast',this.value,'gC')">
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:8px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">
+              Color <span style="color:var(--text2);" id="gCL">100%</span>
+            </div>
+            <input type="range" min="0" max="200" value="100" oninput="gs('color',this.value,'gCL')">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div>
+      <div class="ocl">
+        <h3>One-Click Deploy</h3>
+        <p>Projects all assigned zones simultaneously</p>
+        <button class="btn btn-g btn-xl" id="oclBtn" onclick="oneClick()">🚀 PROJECT ALL</button>
+        <div id="oclStatus">Assign projectors first</div>
+      </div>
+
+      <div class="zctrl-card">
+        <div class="gcard-title" style="margin-bottom:10px;">Zone Controls</div>
+        <div id="zoneControls"></div>
+      </div>
+
+      <div class="gcard-sm" style="margin-bottom:10px;">
+        <div class="gcard-title" style="margin-bottom:10px;">System Health <span class="tag tag-green" style="margin-left:auto;font-size:8px;">OPTIMAL</span></div>
+        <div class="health-g">
+          <div class="hi"><div class="hi-l">Latency</div><div class="hi-v">0.2ms</div></div>
+          <div class="hi"><div class="hi-l">Sync</div><div class="hi-v">60fps</div></div>
+          <div class="hi"><div class="hi-l">Scale</div><div class="hi-v" style="font-size:11px;">1:1</div></div>
+          <div class="hi"><div class="hi-l">Zones</div><div class="hi-v" id="hZones" style="font-size:11px;">0</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- end .main -->
+
+<footer>
+  <div style="display:flex;gap:14px;">
+    <span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:4px;animation:pulse 2s infinite;"></span>NEXCAST PRO v1.0</span>
+    <span>INTELLIGENT FLOOR PLAN PROJECTION SYSTEM</span>
+  </div>
+  <div style="display:flex;gap:14px;">
+    <span id="fProj">0 PROJECTORS</span>
+    <span id="fStatus">IDLE</span>
+    <span style="color:var(--blue2);">1:1 SCALE ACTIVE</span>
+  </div>
+</footer>
+
+</div><!-- end .content -->
+<div class="notif" id="notif"><div class="nico" id="nico">✓</div><span id="nmsg">Done</span></div>
+
+<script>
+const API='http://localhost:5000/api';
+
+// ── STATE ──────────────────────────────────────────────
+const S={
+  tab:'upload',ready:false,projecting:false,
+  projCount:1,assignments:{},selectedZones:new Set(),
+  activeZones:[],measurements:{},floorDims:{},
+  zoneLayout:{cols:1,rows:1,labels:['A']},
+  view:'2d',mode3d:'persp',unit:'ft',
+  rot:{x:52,z:-22},zoom:1,drag:false,lm:{x:0,y:0},lt:Date.now(),anim:null,
+  grot:{x:50,z:-18},gzoom:1,gdrag:false,glm:{x:0,y:0},ganim:null,
+};
+
+window.onload=async()=>{
+  buildProjPins();buildFloor2d();buildZoneSel();buildZoneControls();
+  buildAssignGrid();buildGuideSteps();buildDispMap();
+  setupDrop();await checkBackend();
+  initGuide3D();
+};
+
+// ── TABS ───────────────────────────────────────────────
+function goTab(t){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+t).classList.add('active');
+  document.querySelectorAll('.ntab').forEach(b=>b.classList.toggle('active',b.id==='nt-'+t));
+  S.tab=t;
+  if(t==='project'){buildZoneControls();buildZoneSel();if(S.view==='3d')initProj3D();}
+  if(t==='projectors'){buildAssignGrid();buildGuideSteps();setTimeout(()=>initGuide3D(),80);}
+  if(t==='analyze')renderMeasurements();
+}
+
+// ── BACKEND ────────────────────────────────────────────
+async function checkBackend(){
+  try{
+    const r=await fetch(API+'/health',{signal:AbortSignal.timeout(3000)});
+    if(r.ok){
+      notify('NexCast Pro connected','ok');
+      await detectProjectors(true);
+      const d=await r.json();
+      if(d.zones&&d.zones.filter(z=>z.startsWith('zone_')&&!z.includes('calib')).length>0){
+        await pollOnce();
+      }
+    }
+  }catch{notify('Backend offline — run: python backend/server.py','err');}
+}
+
+let pollTimer;
+function startPoll(){if(pollTimer)clearInterval(pollTimer);pollTimer=setInterval(doPoll,700);}
+async function pollOnce(){const r=await fetch(API+'/status');const d=await r.json();applyStatus(d);}
+
+async function doPoll(){
+  try{
+    const r=await fetch(API+'/status');const d=await r.json();applyStatus(d);
+    if(d.status==='ready'||d.status==='error')clearInterval(pollTimer);
+  }catch{}
+}
+
+function applyStatus(d){
+  updateProg(d.progress,d.message);
+  document.getElementById('dS').textContent=d.status.toUpperCase();
+  document.getElementById('fStatus').textContent=d.status.toUpperCase();
+
+  if(d.zone_layout){
+    S.zoneLayout=d.zone_layout;
+    const n=d.zone_layout.labels?.length||0;
+    document.getElementById('dZ').textContent=n;
+    document.getElementById('hZones').textContent=n;
+    document.getElementById('layoutTag').textContent=`${d.zone_layout.cols}×${d.zone_layout.rows}`;
+  }
+  if(d.effective_projectors){
+    S.projCount=d.effective_projectors;
+    document.getElementById('projCount').textContent=S.projCount;
+    document.getElementById('dP').textContent=S.projCount;
+    document.getElementById('fProj').textContent=S.projCount+' PROJECTORS';
+  }
+  if(d.floor_dims&&d.floor_dims.width_ft){
+    S.floorDims=d.floor_dims;
+    const u=S.unit;
+    const w=u==='ft'?d.floor_dims.width_ft+'ft':d.floor_dims.width_cm+'cm';
+    const h=u==='ft'?d.floor_dims.height_ft+'ft':d.floor_dims.height_cm+'cm';
+    document.getElementById('dW').textContent=w;
+    document.getElementById('dH').textContent=h;
+    document.getElementById('floorDim').innerHTML=`${w} × ${h} <span>Detected from floor plan</span>`;
+    document.getElementById('floorDimLabel').textContent=`${w} WIDE · ${h} TALL`;
+  }
+  if(d.measurements&&Object.keys(d.measurements).length>0){
+    S.measurements=d.measurements;
+  }
+  if(d.status==='ready'&&!S.ready){
+    S.ready=true;
+    document.getElementById('lState').textContent='✓ Ready to project';
+    document.getElementById('lState').style.color='var(--green)';
+    document.getElementById('lFile').textContent=d.file_name||'';
+    notify('✓ Floor plan analyzed and zones ready!','ok');
+    refreshZones();buildFloor2d();buildZoneSel();buildZoneControls();
+    renderMeasurements();
+    goTab('analyze');
+  }
+  if(d.status==='error'){notify(d.message,'err');}
+}
+
+// ── FILE UPLOAD ────────────────────────────────────────
+async function handleFile(inp){
+  const f=inp.files[0];if(!f)return;
+  document.getElementById('finfo').textContent='📄 '+f.name+' ('+Math.round(f.size/1024)+' KB)';
+  showProg(true);updateProg(2,'Uploading '+f.name+'...');
+  const fd=new FormData();fd.append('file',f);
+  try{
+    const r=await fetch(API+'/upload',{method:'POST',body:fd});
+    const d=await r.json();
+    if(d.error){notify(d.error,'err');showProg(false);return;}
+    notify('Processing '+f.name+'...','info');
+    startPoll();
+  }catch(e){notify('Upload failed: '+e.message,'err');showProg(false);}
+}
+function showProg(s){document.getElementById('prog').classList.toggle('show',s);}
+function updateProg(p,m){
+  document.getElementById('pFill').style.width=p+'%';
+  document.getElementById('pPct').textContent=p+'%';
+  document.getElementById('pMsg').textContent=m||'';
+  document.getElementById('pLbl').textContent=p<100?'Processing...':'Complete';
+}
+
+// ── PROJECTOR DETECTION ────────────────────────────────
+async function detectProjectors(silent=false){
+  try{
+    const r=await fetch(API+'/projectors');
+    const d=await r.json();
+    const n=d.effective;
+    S.projCount=n;
+    document.getElementById('projCount').textContent=n;
+    document.getElementById('dP').textContent=n;
+    document.getElementById('fProj').textContent=n+' PROJECTORS';
+    document.getElementById('layoutTag').textContent=getLayout(n).tag;
+    if(!silent)notify(`Detected ${d.detected} projector(s)  · effective: ${n}`,'ok');
+    const info=`Detected: ${d.detected} projectors · Total displays: ${d.total}`;
+    document.getElementById('detectedInfo').textContent=info;
+    buildDispMap(d.screens||[]);
+    buildGuideSteps();
+    buildAssignGrid();
+    if(S.tab==='projectors')redrawGuide3D();
+    return d;
+  }catch(e){if(!silent)notify('Detection failed: '+e.message,'err');}
+}
+
+function getLayout(n){
+  const map={1:{c:1,r:1,tag:'1×1'},2:{c:2,r:1,tag:'2×1'},3:{c:3,r:1,tag:'3×1'},
+    4:{c:2,r:2,tag:'2×2'},5:{c:3,r:2,tag:'3×2'},6:{c:2,r:3,tag:'2×3'},
+    8:{c:4,r:2,tag:'4×2'},9:{c:3,r:3,tag:'3×3'}};
+  return map[n]||{c:Math.ceil(Math.sqrt(n)),r:Math.ceil(n/Math.ceil(Math.sqrt(n))),tag:`${Math.ceil(Math.sqrt(n))}×${Math.ceil(n/Math.ceil(Math.sqrt(n)))}`};
+}
+
+function changeCount(d){
+  S.projCount=Math.max(1,Math.min(12,S.projCount+d));
+  document.getElementById('projCount').textContent=S.projCount;
+  document.getElementById('layoutTag').textContent=getLayout(S.projCount).tag;
+  buildAssignGrid();buildGuideSteps();redrawGuide3D();
+}
+
+async function applyCount(){
+  try{
+    notify(`Applying ${S.projCount} projector(s) — re-splitting zones...`,'info');
+    const r=await fetch(API+'/projectors/manual',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({count:S.projCount})});
+    const d=await r.json();
+    if(d.ok){
+      // Update zone layout immediately
+      if(d.zone_layout){
+        S.zoneLayout=d.zone_layout;
+        const n=d.zone_layout.labels?.length||S.projCount;
+        document.getElementById('dP').textContent=S.projCount;
+        document.getElementById('dZ').textContent=n;
+        document.getElementById('hZones').textContent=n;
+        document.getElementById('layoutTag').textContent=`${d.zone_layout.cols}x${d.zone_layout.rows}`;
+      }
+      // Rebuild all UI that depends on zone count
+      buildFloor2d();buildZoneSel();buildZoneControls();buildAssignGrid();buildGuideSteps();
+      if(S.tab==='projectors')redrawGuide3D();
+
+      if(S.ready){
+        // Re-splitting is happening in backend, poll for completion
+        showProg(true);
+        notify(`Re-splitting floor plan into ${S.projCount} zone(s)...`,'info');
+        startPoll();
+      } else {
+        notify(`${S.projCount} projector(s) set — upload floor plan to split into zones`,'ok');
+      }
+    }
+  }catch(e){notify(e.message,'err');}
+}
+
+// ── ASSIGNMENTS ────────────────────────────────────────
+async function loadAssignments(){
+  try{const r=await fetch(API+'/assignments');const d=await r.json();S.assignments=d.assignments||{};}catch{}
+}
+
+async function saveAssignments(){
+  try{
+    const r=await fetch(API+'/assignments',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({assignments:S.assignments})});
+    const d=await r.json();
+    if(d.ok){notify('Assignments saved!','ok');buildZoneControls();buildZoneSel();}
+  }catch(e){notify(e.message,'err');}
+}
+
+function buildAssignGrid(){
+  const labels=S.zoneLayout.labels||['A'];
+  const g=document.getElementById('assignGrid');
+  g.innerHTML=labels.map(l=>{
+    const a=S.assignments[l];
+    const dx=a?.display_x||1920;
+    return`<div class="acard ${a?'assigned':''}" id="ac-${l}">
+      <div class="acard-hdr">
+        <div style="display:flex;align-items:center;gap:7px;">
+          <div class="acard-badge" id="acb-${l}">${l}</div>
+          <div><div class="acard-name">Zone ${l}</div><div class="acard-sub" id="acs-${l}">${a?a.name+' · x='+dx:'Not assigned'}</div></div>
+        </div>
+        <label class="tog"><input type="checkbox" id="aen-${l}" ${a?'checked':''} onchange="toggleEnable('${l}',this.checked)"><div class="ttrack"></div><div class="tthumb"></div></label>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px;">
+        <span style="font-family:var(--mono);font-size:8px;color:var(--text3);width:100%;letter-spacing:.06em;text-transform:uppercase;">Quick Assign:</span>
+        <button class="btn btn-glass" style="font-size:9px;padding:3px 8px;" onclick="quickAssign('${l}',0,1366,768,'Laptop')">💻 Laptop</button>
+        <button class="btn btn-glass" style="font-size:9px;padding:3px 8px;" onclick="quickAssign('${l}',1366,1024,768,'Projector 1')">📡 Proj 1</button>
+        <button class="btn btn-glass" style="font-size:9px;padding:3px 8px;" onclick="quickAssign('${l}',2390,1280,720,'Projector 2')">📡 Proj 2</button>
+        <button class="btn btn-glass" style="font-size:9px;padding:3px 8px;" onclick="quickAssign('${l}',3840,1920,1080,'Projector 3')">📡 Proj 3</button>
+      </div>
+      <div class="x-row">
+        <input class="x-inp" type="number" placeholder="x offset" id="xinp-${l}" value="${a?dx:''}" min="0">
+        <input class="x-inp" type="number" placeholder="W" id="winp-${l}" value="${a?.width||1366}" min="640" style="width:55px;">
+        <input class="x-inp" type="number" placeholder="H" id="hinp-${l}" value="${a?.height||768}" min="480" style="width:55px;">
+        <button class="btn btn-glass x-set" onclick="setAssign('${l}')">${a?'Update':'Assign'}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function quickAssign(l,dx,w,h,name){
+  const xi=document.getElementById('xinp-'+l);
+  const wi=document.getElementById('winp-'+l);
+  const hi=document.getElementById('hinp-'+l);
+  if(xi)xi.value=dx;if(wi)wi.value=w;if(hi)hi.value=h;
+  S.assignments[l]={display_x:dx,name:name,enabled:true,width:w,height:h};
+  const el=document.getElementById('acs-'+l);
+  if(el)el.textContent=`${name} · x=${dx} · ${w}x${h}`;
+  document.getElementById('ac-'+l)?.classList.add('assigned');
+  buildGuideSteps();redrawGuide3D();
+  notify(`Zone ${l} → ${name} (${w}x${h})`,'ok');
+}
+
+function setAssign(l){
+  const dx=parseInt(document.getElementById('xinp-'+l)?.value)||1920;
+  const w=parseInt(document.getElementById('winp-'+l)?.value)||1920;
+  const h=parseInt(document.getElementById('hinp-'+l)?.value)||1080;
+  S.assignments[l]={display_x:dx,name:`Projector ${l}`,enabled:true,width:w,height:h};
+  document.getElementById('acs-'+l).textContent=`Projector ${l} · x=${dx} · ${w}×${h}`;
+  document.getElementById('ac-'+l).classList.add('assigned');
+  document.getElementById('acb-'+l).classList.add('assigned');
+  buildGuideSteps();redrawGuide3D();
+  notify(`Zone ${l} → x=${dx} · ${w}×${h}`,'ok');
+}
+
+function toggleEnable(l,on){if(S.assignments[l])S.assignments[l].enabled=on;}
+
+// ── PLACEMENT GUIDE ────────────────────────────────────
+function buildGuideSteps(){
+  const n=S.projCount;
+  const layout=getLayout(n);
+  const labels=S.zoneLayout.labels||Array.from({length:n},(_,i)=>String.fromCharCode(65+i));
+  const g=document.getElementById('guideSteps');
+  const steps=[
+    {t:'Measure ceiling height',d:`Ensure ceiling is at least <strong>2.5m (8ft)</strong> above floor. Higher = larger throw area.`},
+    {t:`Divide ceiling into ${layout.c}×${layout.r} grid`,d:`Split ceiling into ${n} equal sections matching zones ${labels.join(', ')}.`},
+    {t:'Mount projectors at zone centers',d:`Place each projector at the center of its zone, pointing <strong>straight down</strong> at the floor.`},
+    {t:'Connect HDMI cables',d:`Run HDMI from PC to each projector. Use <strong>Win+P → Extend</strong> for each display.`},
+    {t:'Run detect_displays.py',d:`Get exact x offset and resolution for each projector. Enter in the assignment fields above.`},
+    {t:'Assign and calibrate',d:`Click Assign for each zone, then go to Project tab and click <strong>PROJECT ALL</strong>.`},
+  ];
+  g.innerHTML=steps.map((s,i)=>`
+    <div class="gstep">
+      <div class="gstep-num">${i+1}</div>
+      <div class="gstep-txt"><strong>${s.t}</strong><br>${s.d}</div>
+    </div>`).join('');
+}
+
+function buildDispMap(screens=[]){
+  const g=document.getElementById('dispMap');
+  if(!screens.length){g.innerHTML=`<div style="font-family:var(--mono);font-size:9px;color:var(--text3);">Run detect_displays.py to see display map</div>`;return;}
+  g.innerHTML=screens.map(s=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:4px;">
+      <span style="font-family:var(--mono);font-size:9px;color:${s.Primary?'var(--blue2)':'var(--green2)'};">${s.Primary?'💻 Laptop':'📡 Projector'}</span>
+      <span style="font-family:var(--mono);font-size:9px;color:var(--text3);">x=${s.X} · ${s.W}×${s.H}</span>
+    </div>`).join('');
+}
+
+// ── ZONE GRID ──────────────────────────────────────────
+async function refreshZones(){
+  const labels=S.zoneLayout.labels||['A'];
+  for(const l of labels){
+    const url=API+'/zone/'+l+'?t='+Date.now();
+    const fc=document.getElementById('fc-'+l);
+    if(fc){let fi=fc.querySelector('img');if(!fi){fi=document.createElement('img');fi.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s;border-radius:7px;';fc.prepend(fi);}fi.src=url;}
+  }
+}
+
+function buildFloor2d(){
+  const {cols,rows,labels}=S.zoneLayout;
+  const g=document.getElementById('floor2d');
+  g.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+  g.style.gridTemplateRows=`repeat(${rows},1fr)`;
+  g.innerHTML=(labels||['A']).map(l=>`
+    <div class="fcell" id="fc-${l}" onclick="clickCell('${l}')">
+      ${l}
+    </div>`).join('');
+}
+
+function clickCell(l){
+  if(S.selectedZones.has(l))S.selectedZones.delete(l);
+  else S.selectedZones.add(l);
+  buildZoneSel();buildZoneControls();
+  document.getElementById('fc-'+l)?.classList.toggle('on',S.selectedZones.has(l));
+}
+
+function buildZoneSel(){
+  const labels=S.zoneLayout.labels||['A'];
+  const g=document.getElementById('zoneSel');
+  g.innerHTML=labels.map(l=>{
+    const a=!!S.assignments[l];
+    const isProj=S.activeZones.includes(l);
+    const isSel=S.selectedZones.has(l);
+    return`<div class="zsbtn ${isProj?'projecting':isSel?'sel':''} ${!a?'noassign':''}"
+      id="zsb-${l}" onclick="${a?`toggleSel('${l}')`:''}"
+      title="${a?S.assignments[l].name:'No projector assigned — go to Projectors tab'}">
+      ${l}
+      <div class="zsbtn-dot" style="background:${isProj?'var(--green)':a?'var(--blue2)':'rgba(255,255,255,.15)'}"></div>
+    </div>`;
+  }).join('');
+}
+
+function toggleSel(l){
+  if(S.selectedZones.has(l))S.selectedZones.delete(l);
+  else S.selectedZones.add(l);
+  buildZoneSel();buildZoneControls();
+  document.getElementById('fc-'+l)?.classList.toggle('on',S.selectedZones.has(l));
+}
+
+function buildZoneControls(){
+  const labels=S.zoneLayout.labels||['A'];
+  document.getElementById('zoneControls').innerHTML=labels.map(l=>{
+    const a=S.assignments[l];
+    const isProj=S.activeZones.includes(l);
+    return`<div class="zrow">
+      <div class="zrow-l"><div class="zbadge">${l}</div><div><div class="zname">Zone ${l}</div><div class="zsub">${a?a.name:'NOT ASSIGNED'} ${isProj?'· LIVE':''}</div></div></div>
+      <label class="tog"><input type="checkbox" ${S.selectedZones.has(l)?'checked':''} ${!a?'disabled':''} onchange="toggleSel('${l}')"><div class="ttrack"></div><div class="tthumb"></div></label>
+    </div>`;
+  }).join('');
+}
+
+function buildProjPins(){
+  const labels=['A','B','C','D','E','F'];
+  document.getElementById('projPins').innerHTML=labels.map(l=>`
+    <div class="pp"><div class="pp-dot no" id="pp-${l}"></div><div class="pp-lbl">${l}</div></div>`).join('');
+}
+
+// ── MEASUREMENTS ──────────────────────────────────────
+// Manual measurements added by user
+S.manualMeasurements = [];
+
+function renderMeasurements(){
+  const m=S.measurements; const u=S.unit;
+  if(!m) return;
+
+  const fw=m.floor_width_ft||60;
+  const fh=m.floor_height_ft||40;
+  const toVal=(ft)=>u==='ft'?ft.toFixed(1)+'ft':(ft*30.48).toFixed(0)+'cm';
+
+  // Floor overview
+  document.getElementById('mW').textContent=toVal(fw);
+  document.getElementById('mH').textContent=toVal(fh);
+  document.getElementById('mArea').textContent=u==='ft'?(fw*fh).toFixed(0)+' sq ft':((fw*30.48*fh*30.48)/10000).toFixed(1)+' m²';
+  document.getElementById('mScale').textContent=m.scale_px_per_ft?m.scale_px_per_ft+' px/ft':'Auto';
+  document.getElementById('unitTag').textContent=u.toUpperCase();
+
+  // ── ROOMS ──────────────────────────────────────────
+  const rooms=[...(m.rooms||[]),...S.manualMeasurements];
+  const roomEl=document.getElementById('roomList');
+  const roomEmpty=document.getElementById('roomEmpty');
+  document.getElementById('roomCount').textContent=rooms.length;
+
+  if(rooms.length===0){
+    roomEl.innerHTML='';
+    roomEmpty.style.display='block';
+  } else {
+    roomEmpty.style.display='none';
+    const typeColors={
+      room:'rgba(79,143,255,.12)',
+      door:'rgba(0,229,160,.1)',
+      window:'rgba(0,212,255,.1)',
+      corridor:'rgba(159,103,255,.1)',
+      balcony:'rgba(255,184,79,.1)',
+      dimension:'rgba(255,255,255,.05)',
+    };
+    const typeBorders={
+      room:'rgba(79,143,255,.25)',
+      door:'rgba(0,229,160,.2)',
+      window:'rgba(0,212,255,.2)',
+      corridor:'rgba(159,103,255,.2)',
+      balcony:'rgba(255,184,79,.2)',
+      dimension:'rgba(255,255,255,.08)',
+    };
+    const typeIcons={room:'🏠',door:'🚪',window:'🪟',corridor:'🛤️',balcony:'🌿',dimension:'📏'};
+
+    roomEl.innerHTML=rooms.map((r,i)=>{
+      const t=r.type||'room';
+      const wv=toVal(r.width_ft||0);
+      const hv=toVal(r.height_ft||0);
+      const area=r.area_sqft?(u==='ft'?r.area_sqft+' ft²':(r.area_sqft*0.0929).toFixed(1)+' m²'):'';
+      return`<div style="background:${typeColors[t]||typeColors.room};border:1px solid ${typeBorders[t]||typeBorders.room};border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <div style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">${typeIcons[t]||'📐'}</div>
+          <div>
+            <div style="font-size:12px;font-weight:700;letter-spacing:-.2px;">${r.name||'Area'}</div>
+            <div style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:1px;">${area}</div>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--blue2);">${wv} × ${hv}</div>
+          ${u==='ft'?`<div style="font-family:var(--mono);font-size:9px;color:var(--text3);">${(r.width_ft*30.48).toFixed(0)}cm × ${(r.height_ft*30.48).toFixed(0)}cm</div>`
+          :`<div style="font-family:var(--mono);font-size:9px;color:var(--text3);">${r.width_ft}ft × ${r.height_ft}ft</div>`}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── WALLS ──────────────────────────────────────────
+  const walls=m.walls||[];
+  document.getElementById('wallCount').textContent=walls.length;
+  const topWalls=walls.slice(0,25);
+  document.getElementById('wallList').innerHTML=topWalls.length?topWalls.map(w=>`
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.02);margin-bottom:3px;">
+      <div style="width:12px;height:3px;border-radius:2px;background:${w.type==='horizontal'?'rgba(79,143,255,.7)':'rgba(159,103,255,.7)'};flex-shrink:0;"></div>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--text2);flex:1;">${u==='ft'?w.length_ft+'ft':w.length_cm+'cm'}</span>
+      <span style="font-family:var(--mono);font-size:9px;color:var(--text3);">${w.type.charAt(0).toUpperCase()}</span>
+    </div>`).join(''):'<div style="font-family:var(--mono);font-size:10px;color:var(--text3);padding:6px 0;">No walls detected — upload higher resolution image or PDF</div>';
+
+  // ── DOORS ──────────────────────────────────────────
+  const doors=m.doors||[];
+  document.getElementById('doorCount').textContent=doors.length;
+  document.getElementById('doorList').innerHTML=doors.length?doors.map((d,i)=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:7px;background:rgba(0,229,160,.05);border:1px solid rgba(0,229,160,.1);margin-bottom:4px;">
+      <span style="font-size:11px;font-weight:600;">🚪 Door ${i+1}</span>
+      <span style="font-family:var(--mono);font-size:11px;color:var(--green2);">${toVal(d.width_ft)} wide</span>
+    </div>`).join(''):'<div style="font-family:var(--mono);font-size:10px;color:var(--text3);padding:4px 0;">No doors auto-detected — add manually</div>';
+
+  // ── OCR TEXT ───────────────────────────────────────
+  const txt=m.text_found||[];
+  const ocrEl=document.getElementById('ocrList');
+  ocrEl.innerHTML=txt.length?txt.map(t=>`<div style="padding:1px 0;">${t}</div>`).join(''):'<div style="color:var(--text3);">No readable text found — try uploading a PDF for best results</div>';
+
+  // ── FLOOR PLAN IMAGE ───────────────────────────────
+  if(S.ready){
+    const fpImg=document.getElementById('fpImg');
+    fpImg.src=API+'/full?t='+Date.now();
+    fpImg.style.display='block';
+    document.getElementById('fpPlaceholder').style.display='none';
+    setTimeout(()=>drawMeasOverlay(m),600);
+  }
+}
+
+function showManualEntry(){
+  const card=document.getElementById('manualEntryCard');
+  card.style.display=card.style.display==='none'?'block':'none';
+}
+
+function addManualMeasurement(){
+  const name=document.getElementById('manName').value.trim()||'Room';
+  const type=document.getElementById('manType').value;
+  const wft=parseFloat(document.getElementById('manW').value)||0;
+  const hft=parseFloat(document.getElementById('manH').value)||0;
+  if(wft<=0){notify('Enter a valid width','err');return;}
+  S.manualMeasurements.push({
+    name, type,
+    width_ft:  round2(wft),
+    height_ft: round2(hft),
+    width_cm:  round2(wft*30.48),
+    height_cm: round2(hft*30.48),
+    area_sqft: round2(wft*hft),
+    area_sqm:  round2(wft*hft*0.0929),
+    manual: true,
+  });
+  document.getElementById('manName').value='';
+  document.getElementById('manW').value='';
+  document.getElementById('manH').value='';
+  renderMeasurements();
+  notify(`${name} added: ${wft}ft × ${hft}ft`,'ok');
+}
+
+function round2(v){return Math.round(v*100)/100;}
+
+function drawMeasOverlay(m){
+  const canvas=document.getElementById('measCanvas');
+  const wrap=document.getElementById('fpWrap');
+  if(!canvas||!wrap)return;
+  canvas.width=wrap.clientWidth;canvas.height=wrap.clientHeight;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!m.walls||!m.image_w)return;
+  const sx=canvas.width/m.image_w;const sy=canvas.height/m.image_h;
+  // Draw top 20 walls
+  m.walls.slice(0,20).forEach(w=>{
+    ctx.beginPath();ctx.moveTo(w.x1*sx,w.y1*sy);ctx.lineTo(w.x2*sx,w.y2*sy);
+    ctx.strokeStyle=w.type==='horizontal'?'rgba(79,143,255,.5)':'rgba(159,103,255,.5)';
+    ctx.lineWidth=1.5;ctx.stroke();
+  });
+  // Draw doors
+  m.doors?.forEach(d=>{
+    ctx.beginPath();ctx.arc(d.x*sx,d.y*sy,d.radius_px*Math.min(sx,sy),0,Math.PI*2);
+    ctx.strokeStyle='rgba(0,229,160,.5)';ctx.lineWidth=1.5;ctx.stroke();
+  });
+}
+
+function toggleUnit(){
+  S.unit=S.unit==='ft'?'cm':'ft';
+  document.getElementById('unitBtn').textContent=S.unit==='ft'?'Switch to CM':'Switch to FT';
+  renderMeasurements();
+}
+
+// ── PROJECTION ─────────────────────────────────────────
+async function toggleProject(){
+  if(!S.ready){notify('Upload a floor plan first!','err');goTab('upload');return;}
+  S.projecting=!S.projecting;
+  const btn=document.getElementById('projBtn');
+  if(S.projecting){
+    btn.textContent='⏹ Stop';btn.className='btn btn-r';
+    const zones=[...S.selectedZones].filter(l=>S.assignments[l]);
+    if(!zones.length){notify('Select zones and assign projectors first!','err');S.projecting=false;btn.textContent='▶ Project Now';btn.className='btn btn-g';return;}
+    await startProj(zones);
+  }else{
+    btn.textContent='▶ Project Now';btn.className='btn btn-g';
+    await stopProj();
+  }
+}
+
+async function startProj(zones){
+  try{
+    const r=await fetch(API+'/project',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'start',zones:zones})});
+    const d=await r.json();
+    if(d.ok){
+      S.activeZones=d.zones||zones;
+      zones.forEach(l=>{document.getElementById('fc-'+l)?.classList.add('on');const fi=document.getElementById('fc-'+l)?.querySelector('img');if(fi)fi.style.opacity='.75';});
+      document.getElementById('syncStatus').textContent='SYNCED 60FPS';
+      document.getElementById('syncStatus').style.color='var(--green)';
+      document.getElementById('oclBtn').textContent='✓ PROJECTING';
+      document.getElementById('oclBtn').style.background='linear-gradient(135deg,#047857,#10b981)';
+      document.getElementById('oclStatus').textContent='✓ '+zones.length+' zone(s) active · 1:1 scale';
+      document.getElementById('projMeta').textContent=zones.length+' zones · '+zones.length+' projectors active';
+      buildZoneSel();buildZoneControls();
+      notify('🎉 Projecting '+zones.join(' + ')+' at 1:1 scale!','ok');
+    }else notify(d.error||'Failed','err');
+  }catch(e){notify(e.message,'err');}
+}
+
+async function stopProj(){
+  await fetch(API+'/project',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop'})});
+  S.activeZones=[];
+  document.querySelectorAll('.fcell').forEach(c=>{c.classList.remove('on');const fi=c.querySelector('img');if(fi)fi.style.opacity='0';});
+  document.getElementById('syncStatus').textContent='READY';
+  document.getElementById('syncStatus').style.color='';
+  document.getElementById('oclBtn').textContent='🚀 PROJECT ALL';
+  document.getElementById('oclBtn').style.background='';
+  document.getElementById('oclStatus').textContent='Stopped';
+  document.getElementById('projMeta').textContent='— zones · — projectors active';
+  buildZoneSel();buildZoneControls();
+}
+
+async function oneClick(){
+  if(!S.ready){notify('Load a floor plan first!','err');goTab('upload');return;}
+  const zones=Object.keys(S.assignments).filter(l=>S.assignments[l]?.enabled!==false&&(S.zoneLayout.labels||[]).includes(l));
+  if(!zones.length){notify('No projectors assigned! Go to Projectors tab.','err');goTab('projectors');return;}
+  zones.forEach(l=>S.selectedZones.add(l));
+  if(S.projecting)await stopProj();
+  S.projecting=true;
+  document.getElementById('projBtn').textContent='⏹ Stop';document.getElementById('projBtn').className='btn btn-r';
+  await startProj(zones);
+}
+
+function quickLaunch(){if(S.ready)goTab('project');else notify('Upload a floor plan first!','err');}
+
+// ── SETTINGS ───────────────────────────────────────────
+function gs(k,v,id){document.getElementById(id).textContent=v+'%';fetch(API+'/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[k]:+v})});}
+function resetGS(){['gB','gC','gCL'].forEach(id=>document.getElementById(id).textContent='100%');document.querySelectorAll('.page input[type=range]').forEach(i=>i.value=100);}
+
+// ── VIEW ───────────────────────────────────────────────
+function setView(v){
+  S.view=v;
+  document.getElementById('view2d').style.display=v==='2d'?'block':'none';
+  document.getElementById('view3d').style.display=v==='3d'?'block':'none';
+  document.getElementById('v2d').classList.toggle('active',v==='2d');
+  document.getElementById('v3d').classList.toggle('active',v==='3d');
+  if(v==='3d')initProj3D();else cancelAnimationFrame(S.anim);
+}
+function set3DMode(m){
+  S.mode3d=m;
+  ['persp','top','iso'].forEach(x=>{document.getElementById('b'+x.charAt(0).toUpperCase()+x.slice(1))?.classList.toggle('active',x===m);});
+}
+
+// ══════════════════════════════════════════════════════
+// 3D PROJECTION ENGINE
+// ══════════════════════════════════════════════════════
+function initProj3D(){
+  const c=document.getElementById('projCanvas');if(!c)return;
+  c.width=c.parentElement.clientWidth-28;c.height=340;
+  c.onmousedown=e=>{S.drag=true;S.lm={x:e.clientX,y:e.clientY};S.lt=Date.now();};
+  c.onmousemove=e=>{if(!S.drag)return;S.rot.z+=(e.clientX-S.lm.x)*.4;S.rot.x=Math.max(15,Math.min(88,S.rot.x-(e.clientY-S.lm.y)*.3));S.lm={x:e.clientX,y:e.clientY};S.lt=Date.now();};
+  c.onmouseup=c.onmouseleave=()=>S.drag=false;
+  c.onwheel=e=>{S.zoom=Math.max(.3,Math.min(2.5,S.zoom-e.deltaY*.001));};
+  cancelAnimationFrame(S.anim);drawProj3D();
+}
+
+function drawProj3D(){
+  if(S.view!=='3d')return;
+  const c=document.getElementById('projCanvas');if(!c)return;
+  const W=c.width,H=c.height,ctx=c.getContext('2d');
+  if(!S.drag&&Date.now()-S.lt>3000)S.rot.z+=.04;
+  ctx.clearRect(0,0,W,H);
+  const bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#04080f');bg.addColorStop(1,'#07111e');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  draw3DScene(ctx,W,H,S.rot,S.zoom,S.mode3d,S.zoneLayout,S.assignments,S.activeZones);
+  S.anim=requestAnimationFrame(drawProj3D);
+}
+
+// ══════════════════════════════════════════════════════
+// 3D GUIDE ENGINE (Projectors tab)
+// ══════════════════════════════════════════════════════
+function initGuide3D(){
+  const c=document.getElementById('guide3d');if(!c)return;
+  c.width=c.parentElement.clientWidth-28;c.height=300;
+  c.onmousedown=e=>{S.gdrag=true;S.glm={x:e.clientX,y:e.clientY};};
+  c.onmousemove=e=>{if(!S.gdrag)return;S.grot.z+=(e.clientX-S.glm.x)*.4;S.grot.x=Math.max(20,Math.min(85,S.grot.x-(e.clientY-S.glm.y)*.3));S.glm={x:e.clientX,y:e.clientY};};
+  c.onmouseup=c.onmouseleave=()=>S.gdrag=false;
+  c.onwheel=e=>{S.gzoom=Math.max(.4,Math.min(2,S.gzoom-e.deltaY*.001));};
+  cancelAnimationFrame(S.ganim);drawGuide3D();
+}
+function redrawGuide3D(){if(S.tab==='projectors')drawGuide3D();}
+function drawGuide3D(){
+  if(S.tab!=='projectors')return;
+  const c=document.getElementById('guide3d');if(!c)return;
+  const W=c.width,H=c.height,ctx=c.getContext('2d');
+  if(!S.gdrag)S.grot.z+=.025;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#04080f';ctx.fillRect(0,0,W,H);
+  draw3DScene(ctx,W,H,S.grot,S.gzoom,'persp',S.zoneLayout,S.assignments,[],true);
+  S.ganim=requestAnimationFrame(drawGuide3D);
+}
+
+// ══════════════════════════════════════════════════════
+// ADVANCED 3D SCENE ENGINE — Complete Rebuild
+// ══════════════════════════════════════════════════════
+function draw3DScene(ctx, W, H, rot, zoom, mode, zoneLayout, assignments, activeZones, isGuide=false){
+  const {cols=2, rows=3, labels=['A']} = zoneLayout;
+  const n = labels.length;
+
+  // View parameters
+  const cx = W/2, cy = H * (isGuide ? 0.42 : 0.44);
+  const z = zoom;
+  let rxDeg = rot.x, rzDeg = rot.z;
+  if(mode==='top'){  rxDeg=88; }
+  else if(mode==='iso'){ rxDeg=54; rzDeg=45; }
+
+  const rx = rxDeg * Math.PI/180;
+  const rz = rzDeg * Math.PI/180;
+
+  // Scene dimensions — bigger for more impact
+  const FW = Math.min(W, H) * 0.85 / z;
+  const FH = FW * (rows/cols) * 0.75;
+  const ZW = FW/cols, ZH = FH/rows;
+  const CEIL_H = FH * 0.85; // ceiling height
+
+  // Iso projection
+  function iso(x, y, elev=0){
+    const rx2 = x*Math.cos(rz) - y*Math.sin(rz);
+    const ry2 = x*Math.sin(rz) + y*Math.cos(rz);
+    return {
+      x: cx + rx2 * z,
+      y: cy + (ry2 * Math.cos(rx) - elev * Math.sin(rx)) * z
+    };
+  }
+
+  // Floor corners
+  const FL = [
+    iso(-FW/2, -FH/2),
+    iso( FW/2, -FH/2),
+    iso( FW/2,  FH/2),
+    iso(-FW/2,  FH/2)
+  ];
+  // Ceiling corners
+  const CL = [
+    iso(-FW/2, -FH/2, CEIL_H),
+    iso( FW/2, -FH/2, CEIL_H),
+    iso( FW/2,  FH/2, CEIL_H),
+    iso(-FW/2,  FH/2, CEIL_H)
+  ];
+
+  // ── CEILING PLANE ──────────────────────────────────
+  ctx.beginPath();
+  ctx.moveTo(CL[0].x,CL[0].y);
+  CL.forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.closePath();
+  const ceilGrad = ctx.createLinearGradient(CL[0].x,CL[0].y,CL[2].x,CL[2].y);
+  ceilGrad.addColorStop(0,'rgba(20,35,65,.85)');
+  ceilGrad.addColorStop(1,'rgba(10,18,40,.9)');
+  ctx.fillStyle=ceilGrad; ctx.fill();
+  ctx.strokeStyle='rgba(79,143,255,.18)'; ctx.lineWidth=1.5; ctx.stroke();
+
+  // Ceiling grid
+  for(let c=0;c<=cols;c++){
+    const t=c/cols;
+    const p1=iso(-FW/2+t*FW,-FH/2,CEIL_H), p2=iso(-FW/2+t*FW,FH/2,CEIL_H);
+    ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle=`rgba(79,143,255,${c===0||c===cols?.12:.05})`;
+    ctx.lineWidth=c===0||c===cols?1:.4; ctx.stroke();
+  }
+  for(let r=0;r<=rows;r++){
+    const t=r/rows;
+    const p1=iso(-FW/2,-FH/2+t*FH,CEIL_H), p2=iso(FW/2,-FH/2+t*FH,CEIL_H);
+    ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle=`rgba(79,143,255,${r===0||r===rows?.12:.05})`;
+    ctx.lineWidth=r===0||r===rows?1:.4; ctx.stroke();
+  }
+
+  // ── WALLS ──────────────────────────────────────────
+  // Back wall (far side)
+  const backWall = [FL[0],FL[1],CL[1],CL[0]];
+  ctx.beginPath(); ctx.moveTo(backWall[0].x,backWall[0].y);
+  backWall.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.closePath();
+  const bwg = ctx.createLinearGradient(FL[0].x,FL[0].y,CL[0].x,CL[0].y);
+  bwg.addColorStop(0,'rgba(15,25,50,.7)'); bwg.addColorStop(1,'rgba(8,14,30,.4)');
+  ctx.fillStyle=bwg; ctx.fill();
+  ctx.strokeStyle='rgba(79,143,255,.15)'; ctx.lineWidth=1; ctx.stroke();
+
+  // Left wall
+  const leftWall = [FL[0],FL[3],CL[3],CL[0]];
+  ctx.beginPath(); ctx.moveTo(leftWall[0].x,leftWall[0].y);
+  leftWall.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.closePath();
+  const lwg = ctx.createLinearGradient(FL[0].x,FL[0].y,CL[0].x,CL[0].y);
+  lwg.addColorStop(0,'rgba(12,20,42,.65)'); lwg.addColorStop(1,'rgba(7,12,28,.35)');
+  ctx.fillStyle=lwg; ctx.fill();
+  ctx.strokeStyle='rgba(79,143,255,.12)'; ctx.lineWidth=1; ctx.stroke();
+
+  // Vertical pillars at corners
+  [[FL[0],CL[0]],[FL[1],CL[1]],[FL[3],CL[3]]].forEach(([f,c2])=>{
+    ctx.beginPath(); ctx.moveTo(f.x,f.y); ctx.lineTo(c2.x,c2.y);
+    ctx.strokeStyle='rgba(79,143,255,.25)'; ctx.lineWidth=1.5; ctx.stroke();
+  });
+
+  // ── FLOOR PLANE ────────────────────────────────────
+  ctx.beginPath();
+  ctx.moveTo(FL[0].x,FL[0].y);
+  FL.forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.closePath();
+  const floorGrad = ctx.createLinearGradient(FL[0].x,FL[0].y,FL[2].x,FL[2].y);
+  floorGrad.addColorStop(0,'rgba(8,15,32,.98)');
+  floorGrad.addColorStop(1,'rgba(5,10,22,.98)');
+  ctx.fillStyle=floorGrad; ctx.fill();
+  ctx.strokeStyle='rgba(79,143,255,.3)'; ctx.lineWidth=2; ctx.stroke();
+
+  // Floor grid — architectural look
+  for(let c=0;c<=cols;c++){
+    const t=c/cols;
+    const p1=iso(-FW/2+t*FW,-FH/2), p2=iso(-FW/2+t*FW,FH/2);
+    const isEdge=c===0||c===cols;
+    ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle=isEdge?'rgba(79,143,255,.35)':`rgba(79,143,255,.1)`;
+    ctx.lineWidth=isEdge?1.8:.6; ctx.stroke();
+  }
+  for(let r=0;r<=rows;r++){
+    const t=r/rows;
+    const p1=iso(-FW/2,-FH/2+t*FH), p2=iso(FW/2,-FH/2+t*FH);
+    const isEdge=r===0||r===rows;
+    ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle=isEdge?'rgba(79,143,255,.35)':`rgba(79,143,255,.1)`;
+    ctx.lineWidth=isEdge?1.8:.6; ctx.stroke();
+  }
+
+  // ── ZONE FILLS & LABELS ON FLOOR ───────────────────
+  labels.forEach((l,i)=>{
+    const col=i%cols, row=Math.floor(i/cols);
+    const x0=-FW/2+col*ZW, y0=-FH/2+row*ZH;
+    const zCorners=[iso(x0,y0),iso(x0+ZW,y0),iso(x0+ZW,y0+ZH),iso(x0,y0+ZH)];
+    const mc=iso(x0+ZW/2, y0+ZH/2);
+    const isActive=activeZones.includes(l);
+    const isAssigned=!!assignments[l];
+
+    // Zone floor fill
+    ctx.beginPath(); ctx.moveTo(zCorners[0].x,zCorners[0].y);
+    zCorners.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.closePath();
+    if(isActive){
+      const zg=ctx.createRadialGradient(mc.x,mc.y,0,mc.x,mc.y,ZW*z*.9);
+      zg.addColorStop(0,'rgba(79,143,255,.2)');
+      zg.addColorStop(0.6,'rgba(79,143,255,.08)');
+      zg.addColorStop(1,'rgba(79,143,255,.02)');
+      ctx.fillStyle=zg;
+    } else if(isAssigned){
+      ctx.fillStyle='rgba(0,229,160,.04)';
+    } else {
+      ctx.fillStyle='transparent';
+    }
+    ctx.fill();
+
+    // Zone border highlight when active
+    if(isActive){
+      ctx.strokeStyle='rgba(79,143,255,.5)';
+      ctx.lineWidth=2; ctx.stroke();
+    }
+
+    // Zone label on floor — BIG and visible
+    const fontSize = Math.max(14, Math.min(32, ZW * z * 0.28));
+    ctx.font=`800 ${fontSize}px Outfit,sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    // Shadow
+    ctx.fillStyle=isActive?'rgba(0,0,0,.5)':'rgba(0,0,0,.3)';
+    ctx.fillText(l, mc.x+1.5, mc.y+1.5);
+    // Label
+    ctx.fillStyle=isActive?'rgba(128,183,255,.75)':isAssigned?'rgba(0,229,160,.45)':'rgba(255,255,255,.12)';
+    ctx.fillText(l, mc.x, mc.y);
+
+    // Zone sub-label (dimensions)
+    if(isActive||isAssigned){
+      const wft=S.floorDims?.width_ft||60;
+      const hft=S.floorDims?.height_ft||40;
+      const zWft=(wft/cols).toFixed(0), zHft=(hft/rows).toFixed(0);
+      const subSize=Math.max(7, fontSize*0.32);
+      ctx.font=`500 ${subSize}px JetBrains Mono,monospace`;
+      ctx.fillStyle=isActive?'rgba(128,183,255,.4)':'rgba(0,229,160,.3)';
+      ctx.fillText(`${zWft}×${zHft}ft`, mc.x, mc.y+fontSize*0.65);
+    }
+  });
+
+  // ── PROJECTOR BODIES + BEAMS ────────────────────────
+  labels.forEach((l,i)=>{
+    const col=i%cols, row=Math.floor(i/cols);
+    const px=-FW/2+(col+.5)*ZW, py=-FH/2+(row+.5)*ZH;
+
+    // Projector position on ceiling
+    const projPos = iso(px, py, CEIL_H);
+    // Slightly below ceiling for body
+    const bodyPos = iso(px, py, CEIL_H - 5);
+    // Floor center of this zone
+    const floorPos = iso(px, py, 0);
+
+    const isActive=activeZones.includes(l);
+    const isAssigned=!!assignments[l];
+
+    // ── VOLUMETRIC LIGHT BEAM ───────────────────
+    if(isActive || (isGuide && isAssigned)){
+      const x0=-FW/2+col*ZW, y0=-FH/2+row*ZH;
+      const fc0=iso(x0,y0), fc1=iso(x0+ZW,y0);
+      const fc2=iso(x0+ZW,y0+ZH), fc3=iso(x0,y0+ZH);
+
+      // Draw filled beam cone (4 triangular faces)
+      const beamColor=isActive?'rgba(79,143,255,':'rgba(0,229,160,';
+
+      // Fill the beam volume
+      ctx.beginPath();
+      ctx.moveTo(bodyPos.x,bodyPos.y);
+      ctx.lineTo(fc0.x,fc0.y); ctx.lineTo(fc1.x,fc1.y);
+      ctx.closePath();
+      const bg1=ctx.createLinearGradient(bodyPos.x,bodyPos.y,fc0.x,fc0.y);
+      bg1.addColorStop(0,beamColor+'0.22)'); bg1.addColorStop(1,beamColor+'0.03)');
+      ctx.fillStyle=bg1; ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(bodyPos.x,bodyPos.y);
+      ctx.lineTo(fc1.x,fc1.y); ctx.lineTo(fc2.x,fc2.y);
+      ctx.closePath();
+      const bg2=ctx.createLinearGradient(bodyPos.x,bodyPos.y,fc2.x,fc2.y);
+      bg2.addColorStop(0,beamColor+'0.2)'); bg2.addColorStop(1,beamColor+'0.03)');
+      ctx.fillStyle=bg2; ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(bodyPos.x,bodyPos.y);
+      ctx.lineTo(fc2.x,fc2.y); ctx.lineTo(fc3.x,fc3.y);
+      ctx.closePath();
+      const bg3=ctx.createLinearGradient(bodyPos.x,bodyPos.y,fc3.x,fc3.y);
+      bg3.addColorStop(0,beamColor+'0.22)'); bg3.addColorStop(1,beamColor+'0.03)');
+      ctx.fillStyle=bg3; ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(bodyPos.x,bodyPos.y);
+      ctx.lineTo(fc3.x,fc3.y); ctx.lineTo(fc0.x,fc0.y);
+      ctx.closePath();
+      const bg4=ctx.createLinearGradient(bodyPos.x,bodyPos.y,fc0.x,fc0.y);
+      bg4.addColorStop(0,beamColor+'0.2)'); bg4.addColorStop(1,beamColor+'0.03)');
+      ctx.fillStyle=bg4; ctx.fill();
+
+      // Beam edge lines (wireframe cone)
+      [fc0,fc1,fc2,fc3].forEach(fc=>{
+        ctx.beginPath(); ctx.moveTo(bodyPos.x,bodyPos.y); ctx.lineTo(fc.x,fc.y);
+        ctx.strokeStyle=beamColor+'0.3)'; ctx.lineWidth=.8; ctx.stroke();
+      });
+
+      // Floor projection rectangle glow
+      const mc=iso(px,py,0);
+      const glowR=ctx.createRadialGradient(mc.x,mc.y,0,mc.x,mc.y,ZW*z);
+      glowR.addColorStop(0,beamColor+'0.25)');
+      glowR.addColorStop(0.5,beamColor+'0.08)');
+      glowR.addColorStop(1,beamColor+'0)');
+      ctx.beginPath();
+      ctx.moveTo(fc0.x,fc0.y); ctx.lineTo(fc1.x,fc1.y);
+      ctx.lineTo(fc2.x,fc2.y); ctx.lineTo(fc3.x,fc3.y);
+      ctx.closePath();
+      ctx.fillStyle=glowR; ctx.fill();
+    }
+
+    // ── MOUNTING ROD ─────────────────────────────
+    ctx.beginPath();
+    ctx.moveTo(projPos.x, projPos.y);
+    ctx.lineTo(bodyPos.x, bodyPos.y);
+    ctx.strokeStyle='rgba(150,170,210,.4)'; ctx.lineWidth=2; ctx.stroke();
+
+    // ── PROJECTOR BODY (3D box look) ─────────────
+    const br = Math.max(7, Math.min(16, ZW * z * 0.08));
+    const bodyW = br * 2.2, bodyH = br * 1.3;
+
+    // Box body
+    const bx = bodyPos.x - bodyW/2, by = bodyPos.y - bodyH/2;
+    ctx.fillStyle=isActive?'rgba(20,50,120,.95)':isAssigned?'rgba(5,40,25,.9)':'rgba(20,25,45,.8)';
+    ctx.strokeStyle=isActive?'rgba(79,143,255,.9)':isAssigned?'rgba(0,229,160,.7)':'rgba(80,100,150,.4)';
+    ctx.lineWidth=1.5;
+    roundRect(ctx, bx, by, bodyW, bodyH, br*0.3);
+    ctx.fill(); ctx.stroke();
+
+    // Top shine
+    ctx.fillStyle='rgba(255,255,255,.05)';
+    roundRect(ctx, bx+1, by+1, bodyW-2, bodyH*0.4, br*0.2);
+    ctx.fill();
+
+    // Lens circle
+    const lensR = br * 0.45;
+    const lensX = bodyPos.x, lensY = bodyPos.y + bodyH/2 - lensR - 2;
+    // Lens outer ring
+    ctx.beginPath(); ctx.arc(lensX, lensY, lensR+2, 0, Math.PI*2);
+    ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fill();
+    // Lens body
+    ctx.beginPath(); ctx.arc(lensX, lensY, lensR, 0, Math.PI*2);
+    const lensGrad=ctx.createRadialGradient(lensX-lensR*.3,lensY-lensR*.3,0,lensX,lensY,lensR);
+    lensGrad.addColorStop(0,isActive?'rgba(160,210,255,1)':isAssigned?'rgba(100,255,180,1)':'rgba(100,120,160,.8)');
+    lensGrad.addColorStop(1,isActive?'rgba(30,90,200,1)':isAssigned?'rgba(0,100,60,1)':'rgba(30,40,70,.9)');
+    ctx.fillStyle=lensGrad; ctx.fill();
+
+    // Lens glow when active
+    if(isActive){
+      ctx.beginPath(); ctx.arc(lensX,lensY,lensR+5,0,Math.PI*2);
+      ctx.fillStyle='rgba(79,143,255,.15)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(lensX,lensY,lensR+12,0,Math.PI*2);
+      ctx.fillStyle='rgba(79,143,255,.05)'; ctx.fill();
+    } else if(isAssigned){
+      ctx.beginPath(); ctx.arc(lensX,lensY,lensR+5,0,Math.PI*2);
+      ctx.fillStyle='rgba(0,229,160,.1)'; ctx.fill();
+    }
+
+    // Status LED
+    const ledX=bx+bodyW-6, ledY=by+5;
+    ctx.beginPath(); ctx.arc(ledX,ledY,2.5,0,Math.PI*2);
+    ctx.fillStyle=isActive?'#00ff88':isAssigned?'#00cc66':'#334455'; ctx.fill();
+    if(isActive){
+      ctx.beginPath(); ctx.arc(ledX,ledY,5,0,Math.PI*2);
+      ctx.fillStyle='rgba(0,255,136,.2)'; ctx.fill();
+    }
+
+    // Zone label above projector
+    const labelY = bodyPos.y - bodyH/2 - 8;
+    ctx.font=`bold ${Math.max(9,br*0.9)}px JetBrains Mono,monospace`;
+    ctx.textAlign='center'; ctx.textBaseline='bottom';
+    // Shadow
+    ctx.fillStyle='rgba(0,0,0,.8)';
+    ctx.fillText(l, bodyPos.x+1, labelY+1);
+    // Text
+    ctx.fillStyle=isActive?'#80b3ff':isAssigned?'#4dffc4':'rgba(255,255,255,.35)';
+    ctx.fillText(l, bodyPos.x, labelY);
+  });
+
+  // ── FLOOR DIMENSION LABELS ────────────────────────
+  const wft=S.floorDims?.width_ft||60;
+  const hft=S.floorDims?.height_ft||40;
+
+  // Width label along front floor edge
+  const edgeL=iso(-FW/2, FH/2+3), edgeR=iso(FW/2, FH/2+3);
+  const edgeMid={x:(edgeL.x+edgeR.x)/2, y:(edgeL.y+edgeR.y)/2};
+  ctx.font=`600 ${Math.max(10,12*z*0.7)}px JetBrains Mono,monospace`;
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillStyle='rgba(79,143,255,.6)';
+  ctx.fillText(`${wft} ft`, edgeMid.x, edgeMid.y+4);
+
+  // Depth label along right edge
+  const depthTop=iso(FW/2+3,-FH/2), depthBot=iso(FW/2+3,FH/2);
+  const depthMid={x:(depthTop.x+depthBot.x)/2, y:(depthTop.y+depthBot.y)/2};
+  ctx.fillStyle='rgba(79,143,255,.5)';
+  ctx.fillText(`${hft} ft`, depthMid.x+16, depthMid.y);
+
+  // Layout label
+  const topMid=iso(0,-FH/2,CEIL_H);
+  ctx.font=`500 ${Math.max(9,11*z*0.7)}px Outfit,sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillStyle='rgba(255,255,255,.25)';
+  ctx.fillText(`${cols}×${rows} · ${n} zone${n>1?'s':''}`, topMid.x, topMid.y-10);
+}
+
+// Helper: rounded rect
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ── DROP ───────────────────────────────────────────────
+function setupDrop(){
+  const z=document.getElementById('drop');
+  z.ondragover=e=>{e.preventDefault();z.classList.add('over');};
+  z.ondragleave=()=>z.classList.remove('over');
+  z.ondrop=e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f){const i=document.getElementById('finp');const d=new DataTransfer();d.items.add(f);i.files=d.files;handleFile(i);}};
+}
+
+// ── NOTIFY ─────────────────────────────────────────────
+function notify(msg,type='ok'){
+  const el=document.getElementById('notif');
+  document.getElementById('nmsg').textContent=msg;
+  document.getElementById('nico').textContent=type==='ok'?'✓':type==='err'?'⚠':'ℹ';
+  el.className='notif '+type+' show';
+  setTimeout(()=>el.classList.remove('show'),type==='err'?6000:3500);
+}
+</script>
+</body>
+</html>

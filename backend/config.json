@@ -1,0 +1,50 @@
+{
+  "manual_projector_count": 6,
+  "assignments": {
+    "A": {
+      "display_x": 1920,
+      "name": "Projector A",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    },
+    "B": {
+      "display_x": 1920,
+      "name": "Projector B",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    },
+    "D": {
+      "display_x": 0,
+      "name": "Laptop",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    },
+    "C": {
+      "display_x": 1920,
+      "name": "Projector C",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    },
+    "E": {
+      "display_x": 1920,
+      "name": "Projector E",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    },
+    "F": {
+      "display_x": 1920,
+      "name": "Projector F",
+      "enabled": true,
+      "width": 1366,
+      "height": 768
+    }
+  },
+  "brightness": 100,
+  "contrast": 100,
+  "unit": "ft"
+}

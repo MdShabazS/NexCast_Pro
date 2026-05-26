@@ -1,0 +1,10 @@
+flask
+flask-cors
+pillow
+numpy
+opencv-python
+pygame
+pytesseract
+pdf2image
+ezdxf
+PyMuPDF
